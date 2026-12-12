@@ -1,0 +1,156 @@
+using System.Diagnostics;
+using RazerWidget;
+
+internal static class Tests
+{
+    [STAThread]
+    private static void Main(string[] args)
+    {
+        if (args is ["--preview", var path]) { Preview.Save(path); return; }
+        TestReports();
+        TestIcon();
+        SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
+        TestEvents();
+        TestCancelledReading();
+        Console.WriteLine("All four test groups passed (protocol, icon, events, cancellation).");
+    }
+
+    private static void TestIcon()
+    {
+        foreach (int size in new[] { 16, 20, 32 })
+        {
+            using var empty = RenderIcon(0, size);
+            using var unknown = RenderIcon(null, size);
+            using var low = RenderIcon(19, size);
+            using var partial = RenderIcon(68, size);
+            using var full = RenderIcon(100, size);
+
+            Check(Sample(empty, 16, 16) < 64, $"Empty icon at {size} pixels");
+            Check(Sample(unknown, 16, 16) >= 96, $"Unknown charge indicator at {size} pixels");
+            Check(Sample(low, 16, 26) >= 96 && Sample(low, 16, 17) < 64, $"Low charge at {size} pixels");
+            Check(Sample(partial, 16, 17) >= 96 && Sample(partial, 16, 8) < 64, $"Partial charge at {size} pixels");
+            Check(Sample(full, 11, 9) >= 96 && Sample(full, 16, 9) < 96, $"Full charge with scroll wheel at {size} pixels");
+        }
+    }
+
+    private static Bitmap RenderIcon(int? percent, int size)
+    {
+        using var icon = TrayIndicator.DrawIcon(percent, Color.White);
+        using var bitmap = icon.ToBitmap();
+        return new Bitmap(bitmap, new Size(size, size));
+    }
+
+    private static byte Sample(Bitmap bitmap, int x, int y) =>
+        bitmap.GetPixel(x * bitmap.Width / 32, y * bitmap.Height / 32).A;
+
+    private static void TestReports()
+    {
+        byte[] report = BatteryReader.Request();
+        Check(report.Length == 91 && report[0] == 0 && report[2] == 0x1F && report[6] == 2
+            && report[7] == 0x07 && report[8] == 0x80 && report[89] == 0x85, "Battery read command");
+        report[1] = 2;
+        foreach (var (raw, expected) in new (byte, int)[] { (0, 0), (127, 50), (255, 100) })
+        {
+            report[10] = raw;
+            report[89] = BatteryReader.Checksum(report);
+            Check(BatteryReader.Decode(report) == expected, $"Conversion of {raw}");
+        }
+        report[1] = 4;
+        Check(BatteryReader.Decode(report) is null, "No response from mouse");
+        report[1] = 2;
+        report[89] ^= 0x01;
+        Check(BatteryReader.Decode(report) is null, "Invalid checksum");
+        report[89] ^= 0x01;
+        report[8] = 0x84;
+        report[89] = BatteryReader.Checksum(report);
+        Check(BatteryReader.Decode(report) is null, "Response to another command");
+    }
+
+    private static void TestEvents()
+    {
+        bool ac = false;
+        bool visible = false;
+        int reads = 0;
+        int renders = 0;
+        int? display = null;
+        int? nextReading = 68;
+        using var widget = new WidgetContext(() => ac, _ =>
+        {
+            Interlocked.Increment(ref reads);
+            return nextReading;
+        }, (shown, value) =>
+        {
+            visible = shown;
+            display = value;
+            renders++;
+        }, subscribe: false);
+
+        widget.ReceiverChanged(true);
+        widget.AppearanceChanged();
+        Check(!widget.TimerRunning && !visible && reads == 0 && renders == 0, "Startup on battery power");
+
+        ac = true;
+        widget.PowerChanged();
+        Check(visible && display is null && widget.TimerInterval == WidgetContext.SettleInterval, "AC power connected");
+        Until(() => display == 68);
+        Check(reads == 1 && widget.TimerRunning && widget.TimerInterval == WidgetContext.PollInterval, "Polling interval");
+
+        widget.ReceiverChanged(false);
+        Check(visible && display is null && widget.TimerInterval == WidgetContext.PollInterval, "Receiver disconnected");
+        widget.ReceiverChanged(true);
+        Until(() => display == 68);
+        Check(reads == 2, "Receiver reconnected");
+
+        widget.Suspend();
+        Check(!visible && !widget.TimerRunning, "Standby");
+        nextReading = null;
+        widget.Resume();
+        Until(() => reads == 3 && widget.TimerRunning);
+        Check(visible && display is null, "Resume with sleeping mouse");
+
+        ac = false;
+        widget.PowerChanged();
+        int renderCount = renders;
+        widget.ReceiverChanged(true);
+        widget.AppearanceChanged();
+        Check(!visible && !widget.TimerRunning && reads == 3 && renderCount == renders, "AC power disconnected");
+    }
+
+    private static void TestCancelledReading()
+    {
+        using var started = new ManualResetEventSlim();
+        using var returned = new ManualResetEventSlim();
+        bool ac = true;
+        bool sawStaleValue = false;
+        using var widget = new WidgetContext(() => ac, token =>
+        {
+            started.Set();
+            token.WaitHandle.WaitOne(4000);
+            returned.Set();
+            return 42;
+        }, (_, value) => sawStaleValue |= value.HasValue, subscribe: false);
+        Until(() => started.IsSet);
+        ac = false;
+        widget.PowerChanged();
+        Until(() => returned.IsSet);
+        Application.DoEvents();
+        Check(!widget.TimerRunning && !sawStaleValue, "Pending reading discarded after power change");
+    }
+
+    private static void Until(Func<bool> done)
+    {
+        var clock = Stopwatch.StartNew();
+        while (!done() && clock.ElapsedMilliseconds < 5000)
+        {
+            Application.DoEvents();
+            Thread.Sleep(10);
+        }
+        Check(done(), "Event timeout");
+    }
+
+    private static void Check(bool success, string scenario)
+    {
+        if (!success)
+            throw new InvalidOperationException(scenario);
+    }
+}

@@ -1,0 +1,37 @@
+# Razer Mouse Battery Widget
+
+A Windows notification area icon that displays the battery level of the Razer DeathAdder V3 HyperSpeed. The fill height indicates the remaining charge. A dash indicates an unavailable reading.
+
+![Battery indicators at 15%, 50%, 90% and without a reading](docs/battery.png)
+
+## Requirements and launch
+
+The application requires the USB wireless receiver (`1532:00C5`). Bluetooth and other receiver models are unsupported. The following commands build and launch the application from the project directory with the .NET 10 SDK.
+
+```powershell
+dotnet build -c Release
+.\bin\Release\net10.0-windows\RazerWidget.exe
+```
+
+## Operation
+
+The application reads the receiver through Windows HID every three minutes on AC power. Battery operation suspends polling and hides the icon. Windows may place the icon under **Hidden icons**.
+
+The tooltip and context menu display the exact percentage. **Exit** closes the application.
+
+![Windows context menu with a simulated charge of 72%](docs/menu.png)
+
+## Testing
+
+The tests and icon preview run without a connected mouse.
+
+```powershell
+dotnet run --project tests -c Release
+dotnet run --project tests -c Release -- --preview docs/battery.png
+```
+
+A direct receiver check requires AC power and a closed tray application. The command is `dotnet .\bin\Release\net10.0-windows\RazerWidget.dll --probe`.
+
+## References
+
+[razer-taskbar](https://github.com/sanraith/razer-taskbar) provided a visual reference. [razer-battery-report](https://github.com/xzeldon/razer-battery-report) informed verification of the receiver identifier and HID protocol. This project uses an original icon and is independent of Razer.
