@@ -26,11 +26,13 @@ The tooltip and context menu display the exact percentage. **Exit** closes the a
 The tests and icon preview run without a connected mouse.
 
 ```powershell
-dotnet run --project tests -c Release
+./tools/verify.ps1
 dotnet run --project tests -c Release -- --preview docs/battery.png
 ```
 
 A direct receiver check requires AC power and a closed tray application. The command is `dotnet .\bin\Release\net10.0-windows\RazerWidget.dll --probe`.
+
+For unattended development, see [Windows development isolation](docs/development-isolation.md). GitHub maintainers can require the `verify-windows` check on pull requests to `main` after the workflow has run successfully.
 
 ## References
 
