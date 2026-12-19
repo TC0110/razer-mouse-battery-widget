@@ -35,19 +35,29 @@ internal static class Tests
             foreach (int? level in new int?[] { 60, 0, 50, 68, 74, 75, 80, 90, 100, null })
             {
                 using var image = RenderIcon(level, size, foreground);
-                Color wheel = image.GetPixel(size / 2, 9 * size / 32);
+                int wheelY = 9 * size / 32;
+                Color wheel = image.GetPixel(size / 2, wheelY);
                 bool white = (foreground == Color.White) != (level is >= 75);
                 Check(wheel.A >= 192 && (white ? wheel.R >= 192 : wheel.R <= 63),
                     $"Wheel at {level?.ToString() ?? "unknown"}, {size} pixels, {foreground.Name} foreground");
+
+                // Compare both the outline and wheel, allowing for antialiased edge pixels.
+                for (int x = 0; x < size / 2; x++)
+                {
+                    Color left = image.GetPixel(x, wheelY);
+                    Color right = image.GetPixel(size - 1 - x, wheelY);
+                    Check(Math.Abs(left.A - right.A) <= 24 &&
+                          Math.Abs(left.R * left.A - right.R * right.A) <= 24 * 255,
+                        $"Off-center icon at {size} pixels, column {x}");
+                }
             }
         }
     }
 
     private static Bitmap RenderIcon(int? percent, int size, Color? foreground = null)
     {
-        using var icon = TrayIndicator.DrawIcon(percent, foreground ?? Color.White);
-        using var bitmap = icon.ToBitmap();
-        return new Bitmap(bitmap, new Size(size, size));
+        using var icon = TrayIndicator.DrawIcon(percent, foreground ?? Color.White, size);
+        return icon.ToBitmap();
     }
 
     private static byte Sample(Bitmap bitmap, int x, int y) =>
