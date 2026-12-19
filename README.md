@@ -13,9 +13,11 @@ dotnet build -c Release
 .\bin\Release\net10.0-windows\RazerWidget.exe
 ```
 
+**First launch:** With your PC plugged in, click the **Hidden icons** arrow (^) near the clock. If the mouse icon is there, drag it onto the taskbar next to the clock. Windows normally remembers this placement after you restart the widget.
+
 ## Operation
 
-The application reads the receiver through Windows HID every three minutes on AC power. Battery operation suspends polling and hides the icon. Windows may place the icon under **Hidden icons**.
+The application reads the receiver through Windows HID every three minutes on AC power. Battery operation suspends polling and hides the icon.
 
 The tooltip and context menu display the exact percentage. **Exit** closes the application.
 
