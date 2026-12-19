@@ -63,14 +63,12 @@ internal sealed class TrayIndicator : IDisposable
         mouse.AddArc(6, bottom - 20, 20, 20, 0, 180);
         mouse.CloseFigure();
 
+        float fillHeight = (bottom - top) * percent.GetValueOrDefault() / 100;
+        float fillTop = bottom - fillHeight;
         if (percent is > 0)
         {
-            float fillHeight = (bottom - top) * percent.Value / 100;
-            using var fill = (GraphicsPath)mouse.Clone();
-            // The alternate fill rule keeps the wheel transparent as the charge rises behind it.
-            fill.AddRoundedRectangle(new RectangleF(14.1f, 6.4f, 3.8f, 5.4f), new SizeF(1.7f, 1.7f));
-            graphics.SetClip(new RectangleF(0, bottom - fillHeight, size, fillHeight));
-            graphics.FillPath(brush, fill);
+            graphics.SetClip(new RectangleF(0, fillTop, size, fillHeight));
+            graphics.FillPath(brush, mouse);
             graphics.ResetClip();
         }
         else if (!percent.HasValue)
@@ -80,6 +78,14 @@ internal sealed class TrayIndicator : IDisposable
 
         using var pen = new Pen(color, 2.2f);
         graphics.DrawPath(pen, mouse);
+
+        // Reverse the wheel at its midpoint. The rim keeps it distinct across the fill edge.
+        var wheel = new RectangleF(14, 6, 4, 6);
+        bool filled = fillTop <= wheel.Top + wheel.Height / 2;
+        Brush contrast = color.GetBrightness() > 0.5f ? Brushes.Black : Brushes.White;
+        graphics.PixelOffsetMode = PixelOffsetMode.Half;
+        graphics.FillRoundedRectangle(filled ? brush : contrast, RectangleF.Inflate(wheel, 1, 1), new SizeF(3, 3));
+        graphics.FillRoundedRectangle(filled ? contrast : brush, wheel, new SizeF(2, 2));
 
         nint handle = bitmap.GetHicon();
         try
