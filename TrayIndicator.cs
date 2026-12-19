@@ -34,9 +34,10 @@ internal sealed class TrayIndicator : IDisposable
             @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
             "SystemUsesLightTheme", 0) is 1;
         Color color = SystemInformation.HighContrast ? SystemColors.WindowText : lightTaskbar ? Color.Black : Color.White;
-        if (icon is null || displayedPercent != percent || displayedColor != color)
+        int size = SystemInformation.SmallIconSize.Width;
+        if (icon is null || icon.Width != size || displayedPercent != percent || displayedColor != color)
         {
-            Icon next = DrawIcon(percent, color);
+            Icon next = DrawIcon(percent, color, size);
             tray.Icon = next;
             icon?.Dispose();
             icon = next;
@@ -49,15 +50,19 @@ internal sealed class TrayIndicator : IDisposable
         tray.Visible = true;
     }
 
-    internal static Icon DrawIcon(int? percent, Color color)
+    internal static Icon DrawIcon(int? percent, Color color, int size = 32)
     {
-        const int size = 32;
+        const float canvas = 32;
         const float top = 2;
         const float bottom = 30;
-        using var bitmap = new Bitmap(size, size);
+        const int resolution = 128; // Supersample the curves before scaling to the tray size.
+        using var bitmap = new Bitmap(resolution, resolution);
         using var graphics = Graphics.FromImage(bitmap);
         using var brush = new SolidBrush(color);
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        // Keep the outline, fill and wheel on the same pixel grid.
+        graphics.PixelOffsetMode = PixelOffsetMode.Half;
+        graphics.ScaleTransform(resolution / canvas, resolution / canvas);
         using var mouse = new GraphicsPath();
         mouse.AddArc(6, top, 20, 20, 180, 180);
         mouse.AddArc(6, bottom - 20, 20, 20, 0, 180);
@@ -67,7 +72,7 @@ internal sealed class TrayIndicator : IDisposable
         float fillTop = bottom - fillHeight;
         if (percent is > 0)
         {
-            graphics.SetClip(new RectangleF(0, fillTop, size, fillHeight));
+            graphics.SetClip(new RectangleF(0, fillTop, canvas, fillHeight));
             graphics.FillPath(brush, mouse);
             graphics.ResetClip();
         }
@@ -83,11 +88,15 @@ internal sealed class TrayIndicator : IDisposable
         var wheel = new RectangleF(14, 6, 4, 6);
         bool filled = fillTop <= wheel.Top + wheel.Height / 2;
         Brush contrast = color.GetBrightness() > 0.5f ? Brushes.Black : Brushes.White;
-        graphics.PixelOffsetMode = PixelOffsetMode.Half;
         graphics.FillRoundedRectangle(filled ? brush : contrast, RectangleF.Inflate(wheel, 1, 1), new SizeF(3, 3));
         graphics.FillRoundedRectangle(filled ? contrast : brush, wheel, new SizeF(2, 2));
 
-        nint handle = bitmap.GetHicon();
+        using var scaled = new Bitmap(size, size);
+        using var output = Graphics.FromImage(scaled);
+        output.PixelOffsetMode = PixelOffsetMode.Half;
+        output.InterpolationMode = InterpolationMode.HighQualityBicubic;
+        output.DrawImage(bitmap, 0, 0, size, size);
+        nint handle = scaled.GetHicon();
         try
         {
             using var borrowed = Icon.FromHandle(handle);
