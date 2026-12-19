@@ -1,8 +1,8 @@
 # Razer Mouse Battery Widget
 
-A Windows notification area icon that displays the battery level of the Razer DeathAdder V3 HyperSpeed. The fill height indicates the remaining charge. A dash indicates an unavailable reading.
+A Windows notification area icon that displays the battery level of the Razer DeathAdder V3 HyperSpeed. The fill height indicates the remaining charge. The scroll wheel switches color when the fill reaches its midpoint at 75% charge. A dash indicates an unavailable reading.
 
-![Battery indicators at 15%, 50%, 90% and without a reading](docs/battery.png)
+![Battery indicators at 15%, 60%, 100% and without a reading](docs/battery.png)
 
 ## Requirements and launch
 

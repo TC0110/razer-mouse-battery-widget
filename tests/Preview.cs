@@ -9,7 +9,7 @@ internal static class Preview
             Font = new Font("Segoe UI", 10), AutoScaleMode = AutoScaleMode.None
         };
         int column = 0;
-        foreach (int? level in new int?[] { 15, 50, 90, null })
+        foreach (int? level in new int?[] { 15, 60, 100, null })
         {
             using var icon = TrayIndicator.DrawIcon(level, Color.White);
             form.Controls.Add(new PictureBox { Image = icon.ToBitmap(), Bounds = new Rectangle(column + 36, 12, 32, 32) });

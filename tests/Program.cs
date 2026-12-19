@@ -17,7 +17,7 @@ internal static class Tests
 
     private static void TestIcon()
     {
-        foreach (int size in new[] { 16, 20, 32 })
+        foreach (int size in new[] { 16, 20, 24, 32 })
         {
             using var empty = RenderIcon(0, size);
             using var unknown = RenderIcon(null, size);
@@ -28,14 +28,24 @@ internal static class Tests
             Check(Sample(empty, 16, 16) < 64, $"Empty icon at {size} pixels");
             Check(Sample(unknown, 16, 16) >= 96, $"Unknown charge indicator at {size} pixels");
             Check(Sample(low, 16, 26) >= 96 && Sample(low, 16, 17) < 64, $"Low charge at {size} pixels");
-            Check(Sample(partial, 16, 17) >= 96 && Sample(partial, 16, 8) < 64, $"Partial charge at {size} pixels");
-            Check(Sample(full, 11, 9) >= 96 && Sample(full, 16, 9) < 96, $"Full charge with scroll wheel at {size} pixels");
+            Check(Sample(partial, 16, 17) >= 96 && Sample(partial, 11, 8) < 64, $"Partial charge at {size} pixels");
+            Check(Sample(full, 11, 9) >= 96, $"Full charge at {size} pixels");
+
+            foreach (Color foreground in new[] { Color.White, Color.Black })
+            foreach (int? level in new int?[] { 60, 0, 50, 68, 74, 75, 80, 90, 100, null })
+            {
+                using var image = RenderIcon(level, size, foreground);
+                Color wheel = image.GetPixel(size / 2, 9 * size / 32);
+                bool white = (foreground == Color.White) != (level is >= 75);
+                Check(wheel.A >= 192 && (white ? wheel.R >= 192 : wheel.R <= 63),
+                    $"Wheel at {level?.ToString() ?? "unknown"}, {size} pixels, {foreground.Name} foreground");
+            }
         }
     }
 
-    private static Bitmap RenderIcon(int? percent, int size)
+    private static Bitmap RenderIcon(int? percent, int size, Color? foreground = null)
     {
-        using var icon = TrayIndicator.DrawIcon(percent, Color.White);
+        using var icon = TrayIndicator.DrawIcon(percent, foreground ?? Color.White);
         using var bitmap = icon.ToBitmap();
         return new Bitmap(bitmap, new Size(size, size));
     }
